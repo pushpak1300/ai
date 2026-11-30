@@ -69,7 +69,7 @@ function laravelBody(Request $request): array
     return json_decode($request->body(), true);
 }
 
-test('the laravel-cloud provider is the default text provider with Claude defaults', function (): void {
+test('the laravel-cloud provider is the default text provider with gateway defaults', function (): void {
     $config = require __DIR__.'/../../../../config/ai.php';
 
     expect($config['default'])->toBe('laravel-cloud')
@@ -79,9 +79,9 @@ test('the laravel-cloud provider is the default text provider with Claude defaul
     $provider = app(AiManager::class)->textProvider('laravel-cloud');
 
     expect($provider)->toBeInstanceOf(LaravelProvider::class)
-        ->and($provider->defaultTextModel())->toBe('anthropic/claude-sonnet-5')
-        ->and($provider->cheapestTextModel())->toBe('anthropic/claude-haiku-4-5')
-        ->and($provider->smartestTextModel())->toBe('anthropic/claude-opus-5-5');
+        ->and($provider->defaultTextModel())->toBe('anthropic/claude-haiku-4-5')
+        ->and($provider->cheapestTextModel())->toBe('mistral/ministral-3b')
+        ->and($provider->smartestTextModel())->toBe('xai/grok-4-7');
 });
 
 test('the default models can be overridden', function (): void {
@@ -91,7 +91,7 @@ test('the default models can be overridden', function (): void {
 
     expect($provider->defaultTextModel())->toBe('openai/gpt-5-4')
         ->and($provider->cheapestTextModel())->toBe('openai/gpt-oss-120b')
-        ->and($provider->smartestTextModel())->toBe('anthropic/claude-opus-5-5');
+        ->and($provider->smartestTextModel())->toBe('xai/grok-4-7');
 });
 
 test('anthropic prefixed models are sent unprefixed to the Anthropic endpoint with bearer auth', function (): void {

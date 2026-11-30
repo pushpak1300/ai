@@ -7,7 +7,7 @@ use Laravel\Ai\Stores;
 
 beforeEach(function (): void {
     config([
-        'ai.default' => 'laravel',
+        'ai.default' => 'laravel-cloud',
         'ai.providers.openai.key' => 'openai-key',
     ]);
 });
@@ -40,7 +40,7 @@ test('files and stores fall back to the default provider when no specific defaul
 });
 
 test('an explicit provider still wins over the defaults', function (): void {
-    config(['ai.default_for_files' => 'laravel']);
+    config(['ai.default_for_files' => 'laravel-cloud']);
 
     Http::fake(['*' => Http::response(['id' => 'file_1'])]);
 

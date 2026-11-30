@@ -50,7 +50,7 @@ class LaravelOpenResponsesGateway extends OpenResponsesGateway
 
         return [
             ...($options->providerOptions(Lab::OpenResponses) ?? []),
-            ...($options->providerOptions(Lab::Laravel) ?? []),
+            ...($options->providerOptions(Lab::LaravelCloud) ?? []),
         ];
     }
 

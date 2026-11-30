@@ -22,8 +22,8 @@ use Tests\Fixtures\Agents\MultiStepToolAgent;
 use function Laravel\Ai\agent;
 
 beforeEach(function (): void {
-    config(['ai.providers.laravel' => [
-        'driver' => 'laravel',
+    config(['ai.providers.laravel-cloud' => [
+        'driver' => 'laravel-cloud',
         'key' => 'cloud-key',
         'url' => 'https://gateway.laravel.cloud',
     ]]);
@@ -69,14 +69,14 @@ function laravelBody(Request $request): array
     return json_decode($request->body(), true);
 }
 
-test('the laravel provider is the default text provider with Claude defaults', function (): void {
+test('the laravel-cloud provider is the default text provider with Claude defaults', function (): void {
     $config = require __DIR__.'/../../../../config/ai.php';
 
-    expect($config['default'])->toBe('laravel')
-        ->and($config['providers']['laravel'])->toMatchArray(['driver' => 'laravel'])
-        ->and(Lab::Laravel->value)->toBe('laravel');
+    expect($config['default'])->toBe('laravel-cloud')
+        ->and($config['providers']['laravel-cloud'])->toMatchArray(['driver' => 'laravel-cloud'])
+        ->and(Lab::LaravelCloud->value)->toBe('laravel-cloud');
 
-    $provider = app(AiManager::class)->textProvider('laravel');
+    $provider = app(AiManager::class)->textProvider('laravel-cloud');
 
     expect($provider)->toBeInstanceOf(LaravelProvider::class)
         ->and($provider->defaultTextModel())->toBe('anthropic/claude-sonnet-5')
@@ -85,9 +85,9 @@ test('the laravel provider is the default text provider with Claude defaults', f
 });
 
 test('the default models can be overridden', function (): void {
-    config(['ai.providers.laravel.models.text' => ['default' => 'openai/gpt-5-4', 'cheapest' => 'openai/gpt-oss-120b']]);
+    config(['ai.providers.laravel-cloud.models.text' => ['default' => 'openai/gpt-5-4', 'cheapest' => 'openai/gpt-oss-120b']]);
 
-    $provider = app(AiManager::class)->textProvider('laravel');
+    $provider = app(AiManager::class)->textProvider('laravel-cloud');
 
     expect($provider->defaultTextModel())->toBe('openai/gpt-5-4')
         ->and($provider->cheapestTextModel())->toBe('openai/gpt-oss-120b')
@@ -97,10 +97,10 @@ test('the default models can be overridden', function (): void {
 test('anthropic prefixed models are sent unprefixed to the Anthropic endpoint with bearer auth', function (): void {
     Http::fake(['*' => Http::response(laravelAnthropicResponse())]);
 
-    $response = agent()->prompt('Hello', provider: 'laravel', model: 'anthropic/claude-opus-5-5');
+    $response = agent()->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-opus-5-5');
 
     expect($response->text)->toBe('Hello from Claude')
-        ->and($response->meta->provider)->toBe('laravel')
+        ->and($response->meta->provider)->toBe('laravel-cloud')
         ->and($response->meta->model)->toBe('anthropic/claude-opus-5-5');
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://gateway.laravel.cloud/v1/anthropic/v1/messages'
@@ -112,11 +112,11 @@ test('anthropic prefixed models are sent unprefixed to the Anthropic endpoint wi
 });
 
 test('the anthropic version and beta headers can be configured', function (): void {
-    config(['ai.providers.laravel.version' => '2024-01-01', 'ai.providers.laravel.anthropic_beta' => 'web-fetch-2025-09-10']);
+    config(['ai.providers.laravel-cloud.version' => '2024-01-01', 'ai.providers.laravel-cloud.anthropic_beta' => 'web-fetch-2025-09-10']);
 
     Http::fake(['*' => Http::response(laravelAnthropicResponse())]);
 
-    agent()->prompt('Hello', provider: 'laravel', model: 'anthropic/claude-haiku-4-5');
+    agent()->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-haiku-4-5');
 
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('anthropic-version', '2024-01-01')
         && $request->hasHeader('anthropic-beta', 'web-fetch-2025-09-10'));
@@ -125,7 +125,7 @@ test('the anthropic version and beta headers can be configured', function (): vo
 test('every other model is sent statelessly to the Open Responses endpoint', function (string $model): void {
     Http::fake(['*' => Http::response(laravelResponsesResponse(model: $model))]);
 
-    $response = agent()->prompt('Hello', provider: 'laravel', model: $model);
+    $response = agent()->prompt('Hello', provider: 'laravel-cloud', model: $model);
 
     expect($response->text)->toBe('Hello from GPT')
         ->and($response->meta->model)->toBe($model);
@@ -138,7 +138,7 @@ test('every other model is sent statelessly to the Open Responses endpoint', fun
 })->with(['openai/gpt-5-4', 'openai/gpt-oss-120b', 'deepseek/deepseek-v3-2', 'claude-opus-5-5']);
 
 test('the store option cannot make the Open Responses route stateful', function (): void {
-    config(['ai.providers.laravel.store' => true]);
+    config(['ai.providers.laravel-cloud.store' => true]);
 
     Http::fake(['*' => Http::sequence()
         ->push([...laravelResponsesResponse(), 'id' => 'resp_tool', 'output' => [[
@@ -146,7 +146,7 @@ test('the store option cannot make the Open Responses route stateful', function 
         ]]])
         ->push(laravelResponsesResponse('The number is 42'))]);
 
-    $response = (new MultiStepToolAgent)->prompt('Number?', provider: 'laravel', model: 'openai/gpt-5-4');
+    $response = (new MultiStepToolAgent)->prompt('Number?', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
 
     expect($response->text)->toBe('The number is 42');
 
@@ -160,15 +160,15 @@ test('the store option cannot make the Open Responses route stateful', function 
 });
 
 test('the configured url is normalized to the gateway root', function (string $url): void {
-    config(['ai.providers.laravel.url' => $url]);
+    config(['ai.providers.laravel-cloud.url' => $url]);
 
     Http::fake([
         '*/v1/anthropic/v1/messages' => Http::response(laravelAnthropicResponse()),
         '*/v1/openai/v1/responses' => Http::response(laravelResponsesResponse()),
     ]);
 
-    agent()->prompt('Hello', provider: 'laravel', model: 'anthropic/claude-sonnet-5');
-    agent()->prompt('Hello', provider: 'laravel', model: 'openai/gpt-5-4');
+    agent()->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
+    agent()->prompt('Hello', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
 
     $urls = Http::recorded()->map(fn (array $pair): string => $pair[0]->url())->all();
 
@@ -185,7 +185,7 @@ test('the configured url is normalized to the gateway root', function (string $u
     'openai' => ['https://gw.example.test/v1/openai'],
 ]);
 
-test('each route merges its own lab options with the laravel options', function (): void {
+test('each route merges its own lab options with the laravel-cloud options', function (): void {
     Http::fake([
         '*/v1/anthropic/v1/messages' => Http::response(laravelAnthropicResponse()),
         '*/v1/openai/v1/responses' => Http::response(laravelResponsesResponse()),
@@ -194,26 +194,26 @@ test('each route merges its own lab options with the laravel options', function 
     $agent = new LabProviderOptionsAgent([
         'anthropic' => ['top_k' => 5, 'metadata' => ['user_id' => 'anthropic']],
         'open-responses' => ['top_logprobs' => 2, 'metadata' => ['user_id' => 'open-responses']],
-        'laravel' => ['metadata' => ['user_id' => 'laravel']],
+        'laravel-cloud' => ['metadata' => ['user_id' => 'laravel-cloud']],
     ]);
 
-    $agent->prompt('Hello', provider: 'laravel', model: 'anthropic/claude-sonnet-5');
-    $agent->prompt('Hello', provider: 'laravel', model: 'openai/gpt-5-4');
+    $agent->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
+    $agent->prompt('Hello', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
 
     [$anthropic, $responses] = Http::recorded()->map(fn (array $pair): array => laravelBody($pair[0]))->all();
 
     expect($anthropic['top_k'])->toBe(5)
         ->and($anthropic)->not->toHaveKey('top_logprobs')
-        ->and($anthropic['metadata'])->toBe(['user_id' => 'laravel'])
+        ->and($anthropic['metadata'])->toBe(['user_id' => 'laravel-cloud'])
         ->and($responses['top_logprobs'])->toBe(2)
         ->and($responses)->not->toHaveKey('top_k')
-        ->and($responses['metadata'])->toBe(['user_id' => 'laravel']);
+        ->and($responses['metadata'])->toBe(['user_id' => 'laravel-cloud']);
 });
 
 test('provider file IDs are rejected on both routes', function (string $model, object $attachment): void {
     Http::fake();
 
-    expect(fn (): AgentResponse => agent()->prompt('Read this', [$attachment], provider: 'laravel', model: $model))
+    expect(fn (): AgentResponse => agent()->prompt('Read this', [$attachment], provider: 'laravel-cloud', model: $model))
         ->toThrow(InvalidArgumentException::class, 'does not support provider file IDs');
 
     Http::assertNothingSent();
@@ -230,7 +230,7 @@ test('remote documents are inlined as file data on the Open Responses route', fu
         '*/v1/openai/v1/responses' => Http::response(laravelResponsesResponse()),
     ]);
 
-    agent()->prompt('Summarize', [Document::fromUrl('https://files.example.com/report.pdf')], provider: 'laravel', model: 'openai/gpt-5-4');
+    agent()->prompt('Summarize', [Document::fromUrl('https://files.example.com/report.pdf')], provider: 'laravel-cloud', model: 'openai/gpt-5-4');
 
     Http::assertSent(function (Request $request): bool {
         if (! str_ends_with($request->url(), '/responses')) {
@@ -256,7 +256,7 @@ test('Anthropic history is replayed generically on the Open Responses route', fu
             ['type' => 'thinking', 'thinking' => 'Hmm', 'signature' => 'sig'],
             ['type' => 'text', 'text' => 'Earlier answer'],
         ]),
-    ])->prompt('Again', provider: 'laravel', model: 'openai/gpt-5-4');
+    ])->prompt('Again', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
 
     Http::assertSent(function (Request $request): bool {
         $input = laravelBody($request)['input'];
@@ -275,7 +275,7 @@ test('Open Responses history is replayed generically on the Anthropic route', fu
             ['type' => 'reasoning', 'id' => 'rs_1', 'summary' => []],
             ['type' => 'message', 'role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => 'Earlier answer']]],
         ]),
-    ])->prompt('Again', provider: 'laravel', model: 'anthropic/claude-sonnet-5');
+    ])->prompt('Again', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
 
     Http::assertSent(fn (Request $request): bool => laravelBody($request)['messages'][1] === [
         'role' => 'assistant',
@@ -293,9 +293,9 @@ test('matching history is replayed verbatim on each route', function (): void {
     $reasoning = ['type' => 'reasoning', 'id' => 'rs_1', 'summary' => [], 'encrypted_content' => 'enc'];
 
     agent(messages: [new UserMessage('Hi'), new AssistantMessage('A', replayBlocks: [$thinking, ['type' => 'text', 'text' => 'A']])])
-        ->prompt('Again', provider: 'laravel', model: 'anthropic/claude-sonnet-5');
+        ->prompt('Again', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
     agent(messages: [new UserMessage('Hi'), new AssistantMessage('B', replayBlocks: [$reasoning, ['type' => 'message', 'role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => 'B']]]])])
-        ->prompt('Again', provider: 'laravel', model: 'openai/gpt-5-4');
+        ->prompt('Again', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
 
     [$anthropic, $responses] = Http::recorded()->map(fn (array $pair): array => laravelBody($pair[0]))->all();
 
@@ -313,7 +313,7 @@ test('streamed Claude responses report the requested catalog model', function ()
         ['type' => 'message_stop'],
     ]), 200, ['Content-Type' => 'text/event-stream'])]);
 
-    $stream = agent()->stream('Hello', provider: 'laravel', model: 'anthropic/claude-opus-5-5');
+    $stream = agent()->stream('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-opus-5-5');
 
     foreach ($stream as $event) {
         //
@@ -331,7 +331,7 @@ test('gateway errors map to failover exceptions without retrying', function (int
 
     Http::fake(['*' => Http::response($body, $status, ['Retry-After' => '1'])]);
 
-    expect(fn (): AgentResponse => agent()->prompt('Hello', provider: 'laravel', model: 'anthropic/claude-sonnet-5'))
+    expect(fn (): AgentResponse => agent()->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5'))
         ->toThrow($exception);
 
     Http::assertSentCount($exception === InvalidApiKeyException::class ? 1 : 2);
@@ -348,7 +348,7 @@ test('the Open Responses route uses the same error handling', function (): void 
 
     Http::fake(['*' => Http::response(['error' => ['code' => 'rate_limited']], 429, ['Retry-After' => '1'])]);
 
-    expect(fn (): AgentResponse => agent()->prompt('Hello', provider: 'laravel', model: 'openai/gpt-5-4'))
+    expect(fn (): AgentResponse => agent()->prompt('Hello', provider: 'laravel-cloud', model: 'openai/gpt-5-4'))
         ->toThrow(InvalidApiKeyException::class);
 
     Http::assertSentCount(1);

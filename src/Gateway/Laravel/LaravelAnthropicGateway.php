@@ -129,7 +129,7 @@ class LaravelAnthropicGateway extends AnthropicGateway
 
         return [
             ...($options->providerOptions(Lab::Anthropic) ?? []),
-            ...($options->providerOptions(Lab::Laravel) ?? []),
+            ...($options->providerOptions(Lab::LaravelCloud) ?? []),
         ];
     }
 

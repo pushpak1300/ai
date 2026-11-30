@@ -340,7 +340,7 @@ test('a response the gateway treats as an invalid API key is never retried', fun
         throw failoverableException(429, headers: ['Retry-After' => '1']);
     };
 
-    expect(fn () => $gateway->withErrorHandling('laravel', $request))->toThrow(InvalidApiKeyException::class);
+    expect(fn () => $gateway->withErrorHandling('laravel-cloud', $request))->toThrow(InvalidApiKeyException::class);
 
     expect($attempts)->toBe(1);
 

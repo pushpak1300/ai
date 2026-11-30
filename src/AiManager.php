@@ -409,7 +409,7 @@ class AiManager extends MultipleInstanceManager
     /**
      * Create a Laravel Cloud AI gateway powered instance.
      */
-    public function createLaravelDriver(array $config): LaravelProvider
+    public function createLaravelCloudDriver(array $config): LaravelProvider
     {
         return new LaravelProvider(
             $config,

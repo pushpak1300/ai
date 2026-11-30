@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'default' => 'laravel',
+    'default' => 'laravel-cloud',
     'default_for_images' => 'gemini',
     'default_for_audio' => 'openai',
     'default_for_transcription' => 'openai',
@@ -118,8 +118,8 @@ return [
             'key' => env('JINA_API_KEY'),
         ],
 
-        'laravel' => [
-            'driver' => 'laravel',
+        'laravel-cloud' => [
+            'driver' => 'laravel-cloud',
             'key' => env('LARAVEL_CLOUD_AI_API_KEY'),
             'url' => env('LARAVEL_CLOUD_AI_URL', 'https://gateway.laravel.cloud'),
         ],

@@ -69,10 +69,10 @@ function laravelBody(Request $request): array
     return json_decode($request->body(), true);
 }
 
-test('the laravel-cloud provider is the default text provider with gateway defaults', function (): void {
+test('the laravel-cloud provider is configured with Claude defaults', function (): void {
     $config = require __DIR__.'/../../../../config/ai.php';
 
-    expect($config['default'])->toBe('laravel-cloud')
+    expect($config['default'])->toBe('openai')
         ->and($config['providers']['laravel-cloud'])->toMatchArray(['driver' => 'laravel-cloud'])
         ->and(Lab::LaravelCloud->value)->toBe('laravel-cloud');
 
@@ -94,14 +94,14 @@ test('the default models can be overridden', function (): void {
         ->and($provider->smartestTextModel())->toBe('anthropic/claude-opus-5-5');
 });
 
-test('anthropic prefixed models are sent unprefixed to the Anthropic endpoint with bearer auth', function (): void {
+test('Claude models are sent unprefixed to the Anthropic endpoint with bearer auth', function (string $model): void {
     Http::fake(['*' => Http::response(laravelAnthropicResponse())]);
 
-    $response = agent()->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-opus-5-5');
+    $response = agent()->prompt('Hello', provider: 'laravel-cloud', model: $model);
 
     expect($response->text)->toBe('Hello from Claude')
         ->and($response->meta->provider)->toBe('laravel-cloud')
-        ->and($response->meta->model)->toBe('anthropic/claude-opus-5-5');
+        ->and($response->meta->model)->toBe($model);
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://gateway.laravel.cloud/v1/anthropic/v1/messages'
         && $request->hasHeader('Authorization', 'Bearer cloud-key')
@@ -109,7 +109,7 @@ test('anthropic prefixed models are sent unprefixed to the Anthropic endpoint wi
         && ! $request->hasHeader('anthropic-beta')
         && ! $request->hasHeader('x-api-key')
         && laravelBody($request)['model'] === 'claude-opus-5-5');
-});
+})->with(['anthropic/claude-opus-5-5', 'claude-opus-5-5']);
 
 test('the anthropic version and beta headers can be configured', function (): void {
     config(['ai.providers.laravel-cloud.version' => '2024-01-01', 'ai.providers.laravel-cloud.anthropic_beta' => 'web-fetch-2025-09-10']);
@@ -135,7 +135,7 @@ test('every other model is sent statelessly to the Open Responses endpoint', fun
         && laravelBody($request)['model'] === $model
         && laravelBody($request)['store'] === false
         && ! isset(laravelBody($request)['include']));
-})->with(['openai/gpt-5-4', 'openai/gpt-oss-120b', 'deepseek/deepseek-v3-2', 'claude-opus-5-5']);
+})->with(['openai/gpt-5-4', 'openai/gpt-oss-120b', 'deepseek/deepseek-v3-2', 'mistral/mistral-large-3']);
 
 test('the store option cannot make the Open Responses route stateful', function (): void {
     config(['ai.providers.laravel-cloud.store' => true]);
@@ -326,27 +326,30 @@ test('streamed Claude responses report the requested catalog model', function ()
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/v1/anthropic/v1/messages'));
 });
 
-test('gateway errors map to failover exceptions without retrying', function (int $status, array $body, string $exception): void {
+test('gateway errors map to typed exceptions', function (int $status, array $body, array $headers, string $exception, int $requests): void {
     Sleep::fake();
 
-    Http::fake(['*' => Http::response($body, $status, ['Retry-After' => '1'])]);
+    Http::fake(['*' => Http::response($body, $status, $headers)]);
 
     expect(fn (): AgentResponse => agent()->prompt('Hello', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5'))
         ->toThrow($exception);
 
-    Http::assertSentCount($exception === InvalidApiKeyException::class ? 1 : 2);
+    Http::assertSentCount($requests);
 })->with([
-    'unauthorized' => [401, ['error' => ['code' => 'unauthorized']], InvalidApiKeyException::class],
-    'key rate limited' => [429, ['error' => ['code' => 'rate_limited', 'message' => 'Key limit reached.']], InvalidApiKeyException::class],
-    'upstream throttled' => [429, ['error' => ['code' => 'throttled']], RateLimitedException::class],
-    'internal error' => [500, ['error' => ['code' => 'upstream_error']], ProviderOverloadedException::class],
-    'overloaded' => [529, ['error' => ['code' => 'overloaded']], ProviderOverloadedException::class],
+    'unauthorized' => [401, ['error' => ['code' => 'unauthorized']], [], InvalidApiKeyException::class, 1],
+    'organization disabled' => [403, ['error' => ['code' => 'organization_disabled']], [], InvalidApiKeyException::class, 1],
+    'network not allowed' => [403, ['error' => ['code' => 'network_not_allowed']], [], InvalidApiKeyException::class, 1],
+    'failed auth lockout' => [429, ['error' => ['code' => 'rate_limited']], [], InvalidApiKeyException::class, 1],
+    'key rate limited' => [429, ['error' => ['code' => 'rate_limited']], ['Retry-After' => '60'], RateLimitedException::class, 1],
+    'upstream throttled' => [429, ['error' => ['code' => 'throttled']], ['Retry-After' => '1'], RateLimitedException::class, 2],
+    'internal error' => [500, ['error' => ['code' => 'upstream_error']], ['Retry-After' => '1'], ProviderOverloadedException::class, 2],
+    'overloaded' => [529, ['error' => ['code' => 'overloaded']], ['Retry-After' => '1'], ProviderOverloadedException::class, 2],
 ]);
 
 test('the Open Responses route uses the same error handling', function (): void {
     Sleep::fake();
 
-    Http::fake(['*' => Http::response(['error' => ['code' => 'rate_limited']], 429, ['Retry-After' => '1'])]);
+    Http::fake(['*' => Http::response(['error' => ['code' => 'rate_limited']], 429)]);
 
     expect(fn (): AgentResponse => agent()->prompt('Hello', provider: 'laravel-cloud', model: 'openai/gpt-5-4'))
         ->toThrow(InvalidApiKeyException::class);

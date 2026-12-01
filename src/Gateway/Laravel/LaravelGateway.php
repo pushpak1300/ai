@@ -64,11 +64,11 @@ class LaravelGateway implements StepTextGateway
     /**
      * Get the gateway that serves the given model.
      *
-     * Models prefixed with "anthropic/" are served by the gateway's Anthropic Messages endpoint, while every other model is served by its Open Responses endpoint.
+     * Claude models, such as "anthropic/claude-opus-5-5" or "claude-opus-5-5", are served by the gateway's Anthropic Messages endpoint, while every other model is served by its Open Responses endpoint.
      */
     public function gatewayFor(string $model): StepTextGateway
     {
-        if (str_starts_with($model, 'anthropic/')) {
+        if (str_starts_with($model, 'anthropic/') || str_starts_with($model, 'claude-')) {
             return $this->anthropicGateway ??= new LaravelAnthropicGateway($this->events);
         }
 

@@ -1,6 +1,6 @@
 <?php
 
-namespace Laravel\Ai\Gateway\Laravel;
+namespace Laravel\Ai\Gateway\LaravelCloud;
 
 use Generator;
 use Illuminate\Http\Client\PendingRequest;
@@ -20,9 +20,10 @@ use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Streaming\Events\StreamStart;
 
-class LaravelAnthropicGateway extends AnthropicGateway
+class LaravelCloudAnthropicGateway extends AnthropicGateway
 {
-    use Concerns\HandlesLaravelErrors;
+    use Concerns\HandlesLaravelCloudErrors;
+    use Concerns\ResolvesLaravelCloudUrl;
 
     /**
      * {@inheritdoc}
@@ -113,7 +114,7 @@ class LaravelAnthropicGateway extends AnthropicGateway
      */
     protected function baseUrl(Provider $provider): string
     {
-        return LaravelGateway::rootUrl($provider).'/v1/anthropic/v1';
+        return $this->gatewayUrl($provider).'/v1/anthropic/v1';
     }
 
     /**
@@ -152,7 +153,7 @@ class LaravelAnthropicGateway extends AnthropicGateway
      */
     protected function mapAssistantMessage(AssistantMessage|Message $message, array &$mapped): void
     {
-        if ($message instanceof AssistantMessage && LaravelGateway::hasOpenResponsesItems($message->replayBlocks)) {
+        if ($message instanceof AssistantMessage && LaravelCloudGateway::hasOpenResponsesItems($message->replayBlocks)) {
             $message = new AssistantMessage($message->content, $message->toolCalls);
         }
 
@@ -169,6 +170,6 @@ class LaravelAnthropicGateway extends AnthropicGateway
     {
         $content = parent::pausedContent($messages);
 
-        return LaravelGateway::hasOpenResponsesItems($content) ? [] : $content;
+        return LaravelCloudGateway::hasOpenResponsesItems($content) ? [] : $content;
     }
 }

@@ -1,6 +1,6 @@
 <?php
 
-namespace Laravel\Ai\Gateway\Laravel;
+namespace Laravel\Ai\Gateway\LaravelCloud;
 
 use Generator;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -9,13 +9,12 @@ use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Gateway\StepContext;
 use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Gateway\TextGenerationOptions;
-use Laravel\Ai\Providers\Provider;
 
-class LaravelGateway implements StepTextGateway
+class LaravelCloudGateway implements StepTextGateway
 {
-    protected ?LaravelAnthropicGateway $anthropicGateway = null;
+    protected ?LaravelCloudAnthropicGateway $anthropicGateway = null;
 
-    protected ?LaravelOpenResponsesGateway $openResponsesGateway = null;
+    protected ?LaravelCloudOpenResponsesGateway $openResponsesGateway = null;
 
     public function __construct(protected Dispatcher $events)
     {
@@ -62,37 +61,15 @@ class LaravelGateway implements StepTextGateway
     }
 
     /**
-     * Get the gateway that serves the given model.
-     *
-     * Claude models, such as "anthropic/claude-opus-5-5" or "claude-opus-5-5", are served by the gateway's Anthropic Messages endpoint, while every other model is served by its Open Responses endpoint.
+     * Get the gateway that serves the given model: Claude models use the Messages endpoint and every other model uses Open Responses.
      */
     public function gatewayFor(string $model): StepTextGateway
     {
         if (str_starts_with($model, 'anthropic/') || str_starts_with($model, 'claude-')) {
-            return $this->anthropicGateway ??= new LaravelAnthropicGateway($this->events);
+            return $this->anthropicGateway ??= new LaravelCloudAnthropicGateway($this->events);
         }
 
-        return $this->openResponsesGateway ??= new LaravelOpenResponsesGateway($this->events);
-    }
-
-    /**
-     * Get the root URL of the gateway, without any API path the configured URL may include.
-     */
-    public static function rootUrl(Provider $provider): string
-    {
-        $url = rtrim((string) ($provider->additionalConfiguration()['url'] ?? ''), '/');
-
-        if ($url === '') {
-            return 'https://gateway.laravel.cloud';
-        }
-
-        foreach (['/v1/anthropic/v1', '/v1/anthropic', '/v1/openai/v1', '/v1/openai'] as $suffix) {
-            if (str_ends_with($url, $suffix)) {
-                return substr($url, 0, -strlen($suffix));
-            }
-        }
-
-        return $url;
+        return $this->openResponsesGateway ??= new LaravelCloudOpenResponsesGateway($this->events);
     }
 
     /**

@@ -1,15 +1,13 @@
 <?php
 
-namespace Laravel\Ai\Gateway\Laravel\Concerns;
+namespace Laravel\Ai\Gateway\LaravelCloud\Concerns;
 
 use Illuminate\Http\Client\RequestException;
 
-trait HandlesLaravelErrors
+trait HandlesLaravelCloudErrors
 {
     /**
-     * Determine if the gateway rejected the request for a missing, invalid, or unusable API key.
-     *
-     * A 403 means the key's organization is disabled or its network is not allowed. A 429 "rate_limited" without a Retry-After header is the lockout after repeated failed authentication, while one with the header is an ordinary per-key rate limit.
+     * Determine if the key was rejected: a 401, a 403, or a 429 "rate_limited" lockout without a Retry-After header.
      */
     protected function isInvalidApiKey(RequestException $exception): bool
     {

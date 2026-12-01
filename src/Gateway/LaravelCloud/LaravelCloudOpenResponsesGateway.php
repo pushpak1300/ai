@@ -1,6 +1,6 @@
 <?php
 
-namespace Laravel\Ai\Gateway\Laravel;
+namespace Laravel\Ai\Gateway\LaravelCloud;
 
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -15,22 +15,21 @@ use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Providers\Provider;
 
-class LaravelOpenResponsesGateway extends OpenResponsesGateway
+class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway
 {
-    use Concerns\HandlesLaravelErrors;
+    use Concerns\HandlesLaravelCloudErrors;
+    use Concerns\ResolvesLaravelCloudUrl;
 
     /**
      * Get the base URL for the gateway's Open Responses endpoint.
      */
     protected function baseUrl(Provider $provider): string
     {
-        return LaravelGateway::rootUrl($provider).'/v1/openai/v1';
+        return $this->gatewayUrl($provider).'/v1/openai/v1';
     }
 
     /**
-     * Determine if the gateway should receive full stateless conversation history.
-     *
-     * The gateway does not store responses, so it always receives the full history and never a previous response ID.
+     * Determine if the gateway should receive full conversation history, which it always does since it does not store responses.
      */
     protected function isStateless(Provider $provider): bool
     {
@@ -90,7 +89,7 @@ class LaravelOpenResponsesGateway extends OpenResponsesGateway
     {
         if ($message instanceof AssistantMessage
             && filled($message->replayBlocks)
-            && ! LaravelGateway::hasOnlyOpenResponsesItems($message->replayBlocks)) {
+            && ! LaravelCloudGateway::hasOnlyOpenResponsesItems($message->replayBlocks)) {
             $message = new AssistantMessage($message->content, $message->toolCalls);
         }
 

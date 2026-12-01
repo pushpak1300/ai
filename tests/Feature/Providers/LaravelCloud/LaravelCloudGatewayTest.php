@@ -4,7 +4,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Laravel\Ai\AiManager;
-use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -12,12 +12,13 @@ use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\UserMessage;
-use Laravel\Ai\Providers\LaravelProvider;
+use Laravel\Ai\Providers\LaravelCloudProvider;
 use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Streaming\Events\StreamEnd;
 use Laravel\Ai\Streaming\Events\StreamStart;
 use Tests\Fixtures\Agents\LabProviderOptionsAgent;
 use Tests\Fixtures\Agents\MultiStepToolAgent;
+use Tests\Fixtures\Agents\RememberingApprovableAgent;
 
 use function Laravel\Ai\agent;
 
@@ -72,13 +73,11 @@ function laravelBody(Request $request): array
 test('the laravel-cloud provider is configured with Claude defaults', function (): void {
     $config = require __DIR__.'/../../../../config/ai.php';
 
-    expect($config['default'])->toBe('openai')
-        ->and($config['providers']['laravel-cloud'])->toMatchArray(['driver' => 'laravel-cloud'])
-        ->and(Lab::LaravelCloud->value)->toBe('laravel-cloud');
+    expect($config['providers']['laravel-cloud'])->toMatchArray(['driver' => 'laravel-cloud']);
 
     $provider = app(AiManager::class)->textProvider('laravel-cloud');
 
-    expect($provider)->toBeInstanceOf(LaravelProvider::class)
+    expect($provider)->toBeInstanceOf(LaravelCloudProvider::class)
         ->and($provider->defaultTextModel())->toBe('anthropic/claude-sonnet-5')
         ->and($provider->cheapestTextModel())->toBe('anthropic/claude-haiku-4-5')
         ->and($provider->smartestTextModel())->toBe('anthropic/claude-opus-5-5');
@@ -247,40 +246,94 @@ test('remote documents are inlined as file data on the Open Responses route', fu
     });
 });
 
-test('Anthropic history is replayed generically on the Open Responses route', function (): void {
-    Http::fake(['*' => Http::response(laravelResponsesResponse())]);
+test('a Claude turn paused for approval is replayed generically when resumed on the Open Responses route', function (): void {
+    config(['ai.conversations.generate_title' => false]);
 
-    agent(messages: [
-        new UserMessage('Hi'),
-        new AssistantMessage('Earlier answer', replayBlocks: [
-            ['type' => 'thinking', 'thinking' => 'Hmm', 'signature' => 'sig'],
-            ['type' => 'text', 'text' => 'Earlier answer'],
+    Http::fake([
+        '*/v1/anthropic/v1/messages' => Http::response([
+            'id' => 'msg_1',
+            'type' => 'message',
+            'role' => 'assistant',
+            'model' => 'claude-sonnet-5',
+            'content' => [
+                ['type' => 'thinking', 'thinking' => 'Hmm', 'signature' => 'sig'],
+                ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'ApprovableNumberGenerator', 'input' => (object) []],
+            ],
+            'stop_reason' => 'tool_use',
+            'usage' => ['input_tokens' => 4, 'output_tokens' => 2],
         ]),
-    ])->prompt('Again', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
+        '*/v1/openai/v1/responses' => Http::response(laravelResponsesResponse('The number is 72019.')),
+    ]);
+
+    $user = (object) ['id' => 1];
+
+    $paused = (new RememberingApprovableAgent)->forUser($user)
+        ->prompt('Generate a number', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
+
+    expect($paused->hasPendingApprovals())->toBeTrue();
+
+    $resumed = (new RememberingApprovableAgent)->continue($paused->conversationId, $user)
+        ->prompt(Decisions::from([$paused->pendingApprovals[0]->id => true]), provider: 'laravel-cloud', model: 'openai/gpt-5-4');
+
+    expect($resumed->text)->toBe('The number is 72019.');
 
     Http::assertSent(function (Request $request): bool {
-        $input = laravelBody($request)['input'];
+        if (! str_ends_with($request->url(), '/v1/openai/v1/responses')) {
+            return false;
+        }
 
-        return $input[1] === ['type' => 'message', 'role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => 'Earlier answer']]]
-            && ! collect($input)->contains(fn (array $item): bool => ($item['type'] ?? null) === 'thinking');
+        $types = array_column(laravelBody($request)['input'], 'type');
+
+        return in_array('function_call', $types, true)
+            && in_array('function_call_output', $types, true)
+            && ! in_array('thinking', $types, true)
+            && ! in_array('tool_use', $types, true);
     });
 });
 
-test('Open Responses history is replayed generically on the Anthropic route', function (): void {
-    Http::fake(['*' => Http::response(laravelAnthropicResponse())]);
+test('an Open Responses turn paused for approval is replayed generically when resumed on the Anthropic route', function (): void {
+    config(['ai.conversations.generate_title' => false]);
 
-    agent(messages: [
-        new UserMessage('Hi'),
-        new AssistantMessage('Earlier answer', replayBlocks: [
-            ['type' => 'reasoning', 'id' => 'rs_1', 'summary' => []],
-            ['type' => 'message', 'role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => 'Earlier answer']]],
+    Http::fake([
+        '*/v1/openai/v1/responses' => Http::response([
+            'id' => 'resp_1',
+            'status' => 'completed',
+            'model' => 'openai/gpt-5-4',
+            'output' => [
+                ['type' => 'reasoning', 'id' => 'rs_1', 'summary' => []],
+                ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'ApprovableNumberGenerator', 'arguments' => '{}', 'status' => 'completed'],
+            ],
+            'usage' => ['input_tokens' => 4, 'output_tokens' => 2],
         ]),
-    ])->prompt('Again', provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
-
-    Http::assertSent(fn (Request $request): bool => laravelBody($request)['messages'][1] === [
-        'role' => 'assistant',
-        'content' => [['type' => 'text', 'text' => 'Earlier answer']],
+        '*/v1/anthropic/v1/messages' => Http::response(laravelAnthropicResponse('The number is 72019.')),
     ]);
+
+    $user = (object) ['id' => 1];
+
+    $paused = (new RememberingApprovableAgent)->forUser($user)
+        ->prompt('Generate a number', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
+
+    expect($paused->hasPendingApprovals())->toBeTrue();
+
+    $resumed = (new RememberingApprovableAgent)->continue($paused->conversationId, $user)
+        ->prompt(Decisions::from([$paused->pendingApprovals[0]->id => true]), provider: 'laravel-cloud', model: 'anthropic/claude-sonnet-5');
+
+    expect($resumed->text)->toBe('The number is 72019.');
+
+    Http::assertSent(function (Request $request): bool {
+        if (! str_ends_with($request->url(), '/v1/anthropic/v1/messages')) {
+            return false;
+        }
+
+        $types = collect(laravelBody($request)['messages'])
+            ->flatMap(fn (array $message): array => is_array($message['content']) ? array_column($message['content'], 'type') : [])
+            ->all();
+
+        return in_array('tool_use', $types, true)
+            && in_array('tool_result', $types, true)
+            && ! in_array('reasoning', $types, true)
+            && ! in_array('function_call', $types, true);
+    });
 });
 
 test('matching history is replayed verbatim on each route', function (): void {

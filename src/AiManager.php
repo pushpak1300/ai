@@ -28,7 +28,7 @@ use Laravel\Ai\Providers\ElevenLabsProvider;
 use Laravel\Ai\Providers\GeminiProvider;
 use Laravel\Ai\Providers\GroqProvider;
 use Laravel\Ai\Providers\JinaProvider;
-use Laravel\Ai\Providers\LaravelProvider;
+use Laravel\Ai\Providers\LaravelCloudProvider;
 use Laravel\Ai\Providers\MistralProvider;
 use Laravel\Ai\Providers\OllamaProvider;
 use Laravel\Ai\Providers\OpenAiCompatibleProvider;
@@ -409,9 +409,9 @@ class AiManager extends MultipleInstanceManager
     /**
      * Create a Laravel Cloud AI gateway powered instance.
      */
-    public function createLaravelCloudDriver(array $config): LaravelProvider
+    public function createLaravelCloudDriver(array $config): LaravelCloudProvider
     {
-        return new LaravelProvider(
+        return new LaravelCloudProvider(
             $config,
             $this->app->make(Dispatcher::class)
         );

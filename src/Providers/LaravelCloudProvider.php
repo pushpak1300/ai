@@ -5,9 +5,9 @@ namespace Laravel\Ai\Providers;
 use Illuminate\Contracts\Events\Dispatcher;
 use Laravel\Ai\Contracts\Gateway\StepTextGateway;
 use Laravel\Ai\Contracts\Providers\TextProvider;
-use Laravel\Ai\Gateway\Laravel\LaravelGateway;
+use Laravel\Ai\Gateway\LaravelCloud\LaravelCloudGateway;
 
-class LaravelProvider extends Provider implements TextProvider
+class LaravelCloudProvider extends Provider implements TextProvider
 {
     use Concerns\GeneratesText;
     use Concerns\HasTextGateway;
@@ -32,7 +32,7 @@ class LaravelProvider extends Provider implements TextProvider
      */
     public function textGateway(): StepTextGateway
     {
-        return $this->textGateway ??= new LaravelGateway($this->events);
+        return $this->textGateway ??= new LaravelCloudGateway($this->events);
     }
 
     /**
